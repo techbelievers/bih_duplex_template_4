@@ -17,6 +17,19 @@ const config = {
   API_URL: process.env.VITE_API_URL || "https://www.buyindiahomes.in/api",
 };
 
+// Don't run Google tags in the build browser: it sends fake localhost
+// page_views to GA and bakes gtag's injected <script>s into the snapshot.
+const GOOGLE_TAGS = /googletagmanager\.com|google-analytics\.com|googleadservices\.com|doubleclick\.net/;
+// This template's GA loader adds the gtag.js <script> at runtime; drop the
+// copy the build browser added so visitors don't load it twice.
+const stripGoogleTags = (html) =>
+  html.replace(/<script\b[^>]*\bsrc="https:\/\/www\.googletagmanager\.com\/[^"]*"[^>]*><\/script>/g, '');
+
+async function blockGoogleTags(page) {
+  await page.setRequestInterception(true);
+  page.on('request', (req) => (GOOGLE_TAGS.test(req.url()) ? req.abort() : req.continue()));
+}
+
 async function fetchStudioRoutes() {
   try {
     const response = await fetch(`${config.API_URL}/get-properties?website=${config.SLUG_URL}`);
@@ -115,6 +128,7 @@ async function prerender() {
         console.log(`Prerendering: ${route}`);
         
         page = await browser.newPage();
+        await blockGoogleTags(page);
         
         try {
           await page.goto(`${baseUrl}${route}`, {
@@ -127,6 +141,7 @@ async function prerender() {
             await page.close();
           } catch {}
           page = await browser.newPage();
+          await blockGoogleTags(page);
           await page.goto(`${baseUrl}${route}`, {
             waitUntil: 'domcontentloaded',
             timeout: 60000
@@ -191,7 +206,7 @@ async function prerender() {
         
         let html;
         try {
-          html = await page.content();
+          html = stripGoogleTags(await page.content());
         } catch (e) {
           console.warn(`Warning: Could not get content for ${route}`);
           failedRoutes.push(route);

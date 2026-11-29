@@ -15,6 +15,20 @@ const config = {
   API_URL: process.env.VITE_API_URL || "https://www.buyindiahomes.in/api",
 };
 
+// The admin's "Google Analytics" setting is stored in the footer API
+// (g_setting.google_analytic_tracking_id / google_analytic_status), not in
+// seo-detail's gtag_id. Use it when gtag_id is empty and status is "Show".
+async function gaIdFromFooter() {
+  try {
+    const res = await fetch(`${config.API_URL}/footer?website=${encodeURIComponent(config.SLUG_URL)}`);
+    const g = (await res.json())?.g_setting || {};
+    const id = String(g.google_analytic_tracking_id || '').trim();
+    return g.google_analytic_status === 'Show' && /^G-[A-Z0-9]+$/i.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 async function fetchSeoData() {
   try {
     console.log('Fetching SEO data from API...');
@@ -70,7 +84,7 @@ async function fetchSeoData() {
         })(),
         domain: config.SLUG_URL,
         lang: data.data?.lang || 'en',
-        gtag_id: data.data?.gtag_id || null,
+        gtag_id: data.data?.gtag_id || (await gaIdFromFooter()),
         whatsapp_gtag_id: data.data?.whatsapp_gtag_id || null,
         phone_conversation_number: data.data?.phone_conversation_number || null,
         phone_conversation_id: data.data?.phone_conversation_id || null,
